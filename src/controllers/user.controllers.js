@@ -25,7 +25,7 @@ const registerUser = asyncHandler( async (req , res) => {
         throw new ApiError(400, "All fields are required")
     }
 
-   const existedUser =  User.findOne({
+   const existedUser = await User.findOne({
         $or: [{ username }, { email }]
     })
 
@@ -35,13 +35,16 @@ const registerUser = asyncHandler( async (req , res) => {
 
     const avatarLocalPath = req.files?.avatar[0]?.path;
     const coverImageLocalPath = req.files?.coverImage[0].path;
-
+   
+    console.log(avatarLocalPath)
     if(!avatarLocalPath) {
-        throw new ApiError(400, "Avatar must be required")
-    }
+       throw new ApiError(400, "Avatar must be required in avatarlocalpath")
+     }
 
    const avatar = await uploadOnCloudinary(avatarLocalPath);
    const coverImage = await uploadOnCloudinary(coverImageLocalPath);
+
+   console.log(avatar)
 
    if(!avatar) {
      throw new ApiError(400, "Avatar must be required")
