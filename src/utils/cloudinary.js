@@ -21,7 +21,7 @@ const uploadOnCloudinary = async (localFilePath) => {
 
    
         //file has been uploaded successfully
-        console.log('fill is uploaded  successfully', response.url)
+        // console.log('fill is uploaded  successfully', response.url)
         return response; 
     } catch (error) {
          console.error("❌ Cloudinary upload failed:", error);
