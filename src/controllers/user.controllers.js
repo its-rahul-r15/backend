@@ -3,21 +3,33 @@ import { ApiError } from '../utils/ApiError.js';
 import {User} from '../models/user.model.js'
 import { uploadOnCloudinary } from '../utils/cloudinary.js';
 import { ApiResponse } from '../utils/APiResponce.js';
+import jwt from 'jsonwebtoken'
 
 
-const generateAccessAndRefreshTokens = async (userId)=>{
+const generateAccessAndRefreshTokens = async(userId)=>{
   try {
    const user = await User.findById(userId)
+   
+   if(!user) {
+     throw new ApiError(404, "User not found")
+   }
+   
    const accessToken = user.generateAccessToken()
    const refreshToken = user.generateRefreshToken()
    
+   if(!accessToken || !refreshToken) {
+     throw new ApiError(500, "Failed to generate tokens")
+   }
+   
    user.refreshToken = refreshToken
    await user.save({ validateBeforeSave: false })
-
-   return {accessToken,refreshToken}
+   
+   return {accessToken, refreshToken}
 
   } catch (error) {
-    throw new ApiError(500, "Something went wrong while generating refresh and access token")
+    console.error('generateAccessAndRefreshTokens error:', error);
+if (error instanceof ApiError) throw error;
+throw new ApiError(500, error.message || 'Something went wrong while generating refresh and access token');
   }
 }
 
@@ -57,7 +69,7 @@ const registerUser = asyncHandler( async (req , res) => {
     let coverImageLocalPath;
     if(req.files && Array.isArray(req.files.coverImage) && req.files.coverImage.length>0){
       coverImageLocalPath = req.files.coverImage[0].path
-    }
+    } 
    
     console.log(avatarLocalPath)
     if(!avatarLocalPath) {
@@ -108,8 +120,9 @@ const loginUser = asyncHandler(async (req, res) => {
    //response
 
    const {email, username, password} = req.body;
-
-   if(!username || !email){
+  console.log(email);
+  
+   if(!username && !email){
     throw new ApiError(400, "username or email is required")
    }
 
@@ -161,4 +174,46 @@ const logoutUser = asyncHandler(async(req,res) => {
    return res.status(200).clearCookie("accessToken", options).clearCookie("refreshToken", options).json(new ApiResponse(200, {}, "User Logout"))
 })
 
-export {registerUser, loginUser, logoutUser}
+const refreshAccessToken = asyncHandler(async (req,res) => {
+  const incomingRefreshToken = req.cookie.refreshToken || req.body.refreshToken
+
+  if(!incomingRefreshToken)
+  {
+    throw new ApiError(401, "Unauthorized request")
+  }
+
+  try {
+    const decodedToken = jwt.verify(
+      incomingRefreshToken,
+      process.env.REFRESH_TOKEN_SECRET
+    )
+  
+    const user = User.findById(decodedToken?._id)
+  
+    if(!user)
+    {
+      throw new ApiError(401, "Invaliid refreshToken")
+    }
+  
+    if(incomingRefreshToken !== user?.refreshToken) {
+      throw new ApiError(401, "refresh token is expired or invalid")
+    }
+  
+    const options = {
+      httpOnly: true,
+      secure: true
+    }
+  
+   const {accessToken, newRefreshToken} = await generateAccessAndRefreshTokens(user._id)
+  
+   return res.status(200).cookie('accessToken', accessToken).cookie('refreshToken', newRefreshToken).json(
+    new ApiResponse(200, {accessToken,refreshToken: newRefreshToken}, "Access toke refreshed")
+   )
+  } catch (error) {
+    throw new ApiError(401, error?.message || "Invalid Token")
+  }
+
+})
+
+
+export {registerUser, loginUser, logoutUser, refreshAccessToken}
